@@ -102,8 +102,11 @@ func NewClient(cfg *config.Config) (*Client, error) {
 	case "subsonic":
 		c.API = NewSubsonic(cfg.ClientCfg, httpClient)
 
+	case "swingmusic":
+		c.API = NewSwingMusic(cfg.ClientCfg, httpClient)
+
 	default:
-		return nil, fmt.Errorf("unknown system: %s. Use a supported system (emby, jellyfin, mpd, plex, or subsonic)", c.System)
+		return nil, fmt.Errorf("unknown system: %s. Use a supported system (emby, jellyfin, mpd, plex, subsonic, or swingmusic)", c.System)
 	}
 
 	if err := c.systemSetup(); err != nil { // Run setup automatically
@@ -178,8 +181,17 @@ func (c *Client) systemSetup() error {
 		}
 		return c.API.GetLibrary()
 
+	case "swingmusic":
+		if c.Cfg.Creds.User == "" || c.Cfg.Creds.Password == "" {
+			return fmt.Errorf("SwingMusic SYSTEM_USERNAME and SYSTEM_PASSWORD are required")
+		}
+		if err := c.API.GetAuth(); err != nil {
+			return err
+		}
+		return c.API.AddHeader()
+
 	default:
-		return fmt.Errorf("unknown system: %s. Use a supported system (emby, jellyfin, mpd, plex, or subsonic)", c.System)
+		return fmt.Errorf("unknown system: %s. Use a supported system (emby, jellyfin, mpd, plex, subsonic, or swingmusic)", c.System)
 	}
 }
 

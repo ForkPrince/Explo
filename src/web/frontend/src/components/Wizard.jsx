@@ -143,6 +143,7 @@ const SYSTEMS = [
   { value: "emby", name: "Emby" },
   { value: "plex", name: "Plex" },
   { value: "subsonic", name: "Subsonic" },
+  { value: "swingmusic", name: "SwingMusic" },
   { value: "mpd", name: "MPD" },
 ];
 
@@ -184,6 +185,7 @@ function Step2({ fields, setField, envSources, onBack, onNext, saving }) {
     }
     if (system === "jellyfin" && ( !systemUsername.trim() || !apiKey.trim() ) ) return false;
     if (system === "subsonic" && (!systemUsername.trim() || !systemPassword.trim()))  return false;
+    if (system === "swingmusic" && (!systemUsername.trim() || !systemPassword.trim()))  return false;
     if (adminCredentials) {
       if (adminAuthMethod == "apikey" && !adminApiKey?.trim()) return false;
       if (adminAuthMethod == "password" && (!adminSystemUsername?.trim() || !adminSystemPassword?.trim())) return false;
@@ -403,6 +405,19 @@ function Step2({ fields, setField, envSources, onBack, onNext, saving }) {
         )}
 
         {system === "subsonic" && (
+          <>
+            <TextField label="Username">
+               <input type="text" className={inputCls} value={systemUsername} onChange={e => setField('systemUsername', e.target.value)}
+                autoComplete="off" disabled={isLocked('SYSTEM_USERNAME')} />
+            </TextField>
+            <TextField label="Password">
+              <input type="password" className={inputCls} value={systemPassword} onChange={e => setField('systemPassword', e.target.value)}
+                disabled={isLocked('SYSTEM_PASSWORD')} />
+            </TextField>
+          </>
+        )}
+
+        {system === "swingmusic" && (
           <>
             <TextField label="Username">
                <input type="text" className={inputCls} value={systemUsername} onChange={e => setField('systemUsername', e.target.value)}
