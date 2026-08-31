@@ -194,15 +194,25 @@ func (c *SwingMusic) CreatePlaylist(tracks []*models.Track) error {
 
 	body, err := c.HttpClient.MakeRequest("POST", createURL, bytes.NewReader([]byte(createPayload)), c.Cfg.Creds.Headers)
 	if err != nil {
-		return fmt.Errorf("swingmusic create playlist failed: %s", err.Error())
+		// 409 = playlist already exists, try to find it
+		slog.Debug("swingmusic: create playlist returned error, searching for existing", "err", err.Error())
+		if searchErr := c.SearchPlaylist(); searchErr != nil {
+			return fmt.Errorf("swingmusic create/search playlist failed: %s", searchErr.Error())
+		}
+		if c.Cfg.PlaylistID == "" {
+			return fmt.Errorf("swingmusic create playlist failed and could not find existing: %s", err.Error())
+		}
+	} else {
+		var createResp SwingMusicCreatePlaylistResponse
+		if err := util.ParseResp(body, &createResp); err != nil {
+			return fmt.Errorf("swingmusic create playlist parse failed: %s", err.Error())
+		}
+		c.Cfg.PlaylistID = fmt.Sprintf("%d", createResp.Playlist.ID)
 	}
 
-	var createResp SwingMusicCreatePlaylistResponse
-	if err := util.ParseResp(body, &createResp); err != nil {
-		return fmt.Errorf("swingmusic create playlist parse failed: %s", err.Error())
+	if c.Cfg.PlaylistID == "" {
+		return fmt.Errorf("swingmusic: no playlist ID after create/search")
 	}
-
-	c.Cfg.PlaylistID = fmt.Sprintf("%d", createResp.Playlist.ID)
 
 	var trackHashes []string
 	for _, track := range tracks {
@@ -243,10 +253,15 @@ func (c *SwingMusic) SearchPlaylist() error {
 			return nil
 		}
 	}
-	return fmt.Errorf("swingmusic: playlist %q not found", c.Cfg.PlaylistName)
+	return nil
 }
 
 func (c *SwingMusic) UpdatePlaylist() error {
+	if c.Cfg.PlaylistID == "" {
+		slog.Debug("swingmusic: no playlist ID set, skipping update")
+		return nil
+	}
+
 	var buf bytes.Buffer
 	boundary := "----ExploSwingMusicBoundary"
 	buf.WriteString("--" + boundary + "\r\n")
@@ -255,6 +270,10 @@ func (c *SwingMusic) UpdatePlaylist() error {
 	buf.WriteString("--" + boundary + "\r\n")
 	buf.WriteString("Content-Disposition: form-data; name=\"settings\"\r\n\r\n")
 	buf.WriteString(`{"has_gif": false, "banner_pos": 50, "square_img": false, "pinned": false}` + "\r\n")
+	buf.WriteString("--" + boundary + "\r\n")
+	buf.WriteString("Content-Disposition: form-data; name=\"image\"; filename=\"\"\r\n")
+	buf.WriteString("Content-Type: application/octet-stream\r\n\r\n")
+	buf.WriteString("\r\n")
 	buf.WriteString("--" + boundary + "--\r\n")
 
 	updateURL := fmt.Sprintf("%s/playlists/%s/update", c.Cfg.URL, c.Cfg.PlaylistID)
@@ -283,6 +302,10 @@ func (c *SwingMusic) UpdatePlaylist() error {
 }
 
 func (c *SwingMusic) DeletePlaylist() error {
+	if c.Cfg.PlaylistID == "" {
+		slog.Debug("swingmusic: no playlist to delete")
+		return nil
+	}
 	deleteURL := fmt.Sprintf("%s/playlists/%s/delete", c.Cfg.URL, c.Cfg.PlaylistID)
 	if _, err := c.HttpClient.MakeRequest("DELETE", deleteURL, nil, c.Cfg.Creds.Headers); err != nil {
 		return fmt.Errorf("swingmusic delete playlist failed: %s", err.Error())
