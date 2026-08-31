@@ -176,7 +176,8 @@ func (c *SwingMusic) SearchSongs(tracks []*models.Track) error {
 
 func (c *SwingMusic) RefreshLibrary() error {
 	scanURL := c.Cfg.URL + "/notsettings/trigger-scan"
-	if _, err := c.HttpClient.MakeRequest("POST", scanURL, nil, c.Cfg.Creds.Headers); err != nil {
+	payload := bytes.NewReader([]byte(`{"full_scan": false}`))
+	if _, err := c.HttpClient.MakeRequest("POST", scanURL, payload, c.Cfg.Creds.Headers); err != nil {
 		return fmt.Errorf("swingmusic scan trigger failed: %s", err.Error())
 	}
 	slog.Info("swingmusic: library scan triggered")
@@ -242,7 +243,7 @@ func (c *SwingMusic) SearchPlaylist() error {
 			return nil
 		}
 	}
-	return nil
+	return fmt.Errorf("swingmusic: playlist %q not found", c.Cfg.PlaylistName)
 }
 
 func (c *SwingMusic) UpdatePlaylist() error {
