@@ -216,6 +216,7 @@ func (s *Settings) HandleSaveEnrichMetadata(w http.ResponseWriter, r *http.Reque
 // HandleSaveReplacePlaylist injects or removes --replace-playlist=false from a playlist's FLAGS env var.
 func (s *Settings) HandleSaveReplacePlaylist(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		ID      string `json:"id"`
 		Name    string `json:"name"`
 		Replace bool   `json:"replace"`
 	}
@@ -224,14 +225,19 @@ func (s *Settings) HandleSaveReplacePlaylist(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	playlistID := body.ID
+	if playlistID == "" {
+		playlistID = body.Name
+	}
+
 	var envPrefix string
 	var defaultFlags string
-	if def, ok := defs.PlaylistDefs[body.Name]; ok {
+	if def, ok := defs.PlaylistDefs[playlistID]; ok {
 		envPrefix = def.EnvPrefix
 		defaultFlags = def.DefaultFlags
-	} else if defs.CustomIDRe.MatchString(body.Name) {
-		envPrefix = util.CustomEnvPrefix(body.Name)
-		defaultFlags = "--playlist " + body.Name
+	} else if defs.CustomIDRe.MatchString(playlistID) {
+		envPrefix = util.CustomEnvPrefix(playlistID)
+		defaultFlags = "--playlist " + playlistID
 	} else {
 		http.Error(w, "unknown playlist name", http.StatusBadRequest)
 		return
