@@ -3,7 +3,6 @@ package client
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -70,7 +69,7 @@ func uploadPlaylistArtwork(hc *util.HttpClient, endpoint, localPath string, head
 	}
 	req, err := http.NewRequest("POST", endpoint, bytes.NewReader(data))
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return fmt.Errorf("build artwork upload request")
 	}
 	req.Header.Set("Content-Type", "image/jpeg")
 	req.ContentLength = int64(len(data))
@@ -79,7 +78,7 @@ func uploadPlaylistArtwork(hc *util.HttpClient, endpoint, localPath string, head
 	}
 	resp, err := hc.Client.Do(req)
 	if err != nil {
-		return fmt.Errorf("post: %w", err)
+		return fmt.Errorf("artwork upload request failed")
 	}
 	defer func() {
 		if cerr := resp.Body.Close(); cerr != nil {
@@ -87,8 +86,7 @@ func uploadPlaylistArtwork(hc *util.HttpClient, endpoint, localPath string, head
 		}
 	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("upload artwork: status %d, body: %s", resp.StatusCode, string(body))
+		return fmt.Errorf("upload artwork: status %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -272,10 +270,12 @@ func BestMatch(track *models.Track, results []SearchResult, minScore int) (Searc
 		CleanTitle: util.NormalizeTitle(track.CleanTitle),
 		MainArtist: track.MainArtist,
 		Album: track.Album,
-		File: filepath.Base(track.File),
 		Duration: track.Duration,
 		MBTrackID: track.MusicBrainzTrackID,
 		MBReleaseTrackID: track.MusicBrainzReleaseTrackID}
+	if track.File != "" { // filepath.Base("") is ".", which would equal a result with no path
+		nmTrack.File = filepath.Base(track.File)
+	}
 
 	for _, r := range results {
 		score := rankResult(nmTrack, r)
@@ -308,15 +308,20 @@ func rankResult(track NormalisedTrack, r SearchResult) int {
 	} else if len(track.CleanTitle) > 3 && (strings.Contains(resultTitle, track.CleanTitle) || strings.Contains(track.CleanTitle, resultTitle)) {
 		score += 25
 	}
-	if strings.EqualFold(track.Album, r.Album) {
-		score += 20
-	} else if util.ContainsFold(track.Album, r.Album) || util.ContainsFold(r.Album, track.Album) {
-		score += 15
+	// An empty string equals/is contained in anything, so only score fields both sides have
+	if track.Album != "" && r.Album != "" {
+		if strings.EqualFold(track.Album, r.Album) {
+			score += 20
+		} else if util.ContainsFold(track.Album, r.Album) || util.ContainsFold(r.Album, track.Album) {
+			score += 15
+		}
 	}
-	if strings.EqualFold(track.MainArtist, r.Artist) || (len(r.Artists) > 0 && strings.EqualFold(r.Artists[0], track.MainArtist)) {
-		score += 30
-	} else if (util.ContainsFold(track.MainArtist, r.Artist) || util.ContainsFold(r.Artist, track.MainArtist)) || (len(r.Artists) > 0 && util.ContainsFold(r.Artists[0], track.MainArtist)) {
-		score += 15
+	if track.MainArtist != "" {
+		if strings.EqualFold(track.MainArtist, r.Artist) || (len(r.Artists) > 0 && strings.EqualFold(r.Artists[0], track.MainArtist)) {
+			score += 30
+		} else if (r.Artist != "" && (util.ContainsFold(track.MainArtist, r.Artist) || util.ContainsFold(r.Artist, track.MainArtist))) || (len(r.Artists) > 0 && util.ContainsFold(r.Artists[0], track.MainArtist)) {
+			score += 15
+		}
 	}
 
 	resultFile := filepath.Base(r.Path)
